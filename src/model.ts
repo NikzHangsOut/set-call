@@ -1,12 +1,15 @@
-export type Scene = { id: string; number: string; description: string; time: string }
+export type Scene = { id: string; number: string; description: string; time: string; location?: string; castIds?: string[] }
 export type Cast = { id: string; name: string; character: string; time: string }
-export type Sheet = { date: string; location: string; call: string; scenes: Scene[]; cast: Cast[] }
+export type Sheet = { label?: string; date: string; location: string; call: string; scenes: Scene[]; cast: Cast[] }
 export type Snapshot = { v: 1; madeAt: string; sheet: Sheet }
 export const storageKey = 'set-call:v1'
 export const rowLimit = 35
+export const workspaceKey = 'set-call:workspace:v2'
+export const sheetLimit = 180
+export type SavedSheet = { id: string; sheet: Sheet; example?: boolean }
 export const sample: Sheet = {
-  date: '2026-12-20', location: 'Harbour Studio, Kochi · Stage B', call: '07:00',
-  scenes: [{id:'scene-a',number:'4A',description:'Arrival at the workshop',time:'09:15'},{id:'scene-b',number:'12',description:'Workshop exterior',time:'08:45'}],
+  label: 'Main unit', date: '2026-12-20', location: 'Harbour Studio, Kochi · Stage B', call: '07:00',
+  scenes: [{id:'scene-a',number:'4A',description:'Arrival at the workshop',time:'09:15',location:'Workshop entrance',castIds:['cast-a']},{id:'scene-b',number:'12',description:'Workshop exterior',time:'08:45',location:'Harbor set, Stage B',castIds:['cast-b','cast-a']}],
   cast: [{id:'cast-a',name:'Ishan Menon',character:'Driver',time:'08:20'},{id:'cast-b',name:'Mira Nair',character:'Mechanic',time:'06:40'}],
 }
 export const blank: Sheet = { date:'', location:'', call:'', scenes:[], cast:[] }
@@ -31,8 +34,8 @@ function rows<T extends {id:string}>(v:unknown, test:(x:unknown)=>x is T): v is 
   return Array.isArray(v) && v.length<=rowLimit && v.every(test) && new Set(v.map(x=>x.id)).size===v.length
 }
 export function isSheet(s:unknown): s is Sheet {
-  return rec(s) && str(s.date,10) && str(s.location,160) && str(s.call,5)
-    && rows(s.scenes,(r): r is Scene => rec(r) && str(r.id,80) && str(r.number,24) && str(r.description,160) && str(r.time,5))
+  return rec(s) && (s.label===undefined || str(s.label,70)) && str(s.date,10) && str(s.location,160) && str(s.call,5)
+    && rows(s.scenes,(r): r is Scene => rec(r) && str(r.id,80) && str(r.number,24) && str(r.description,160) && str(r.time,5) && (r.location===undefined || str(r.location,160)) && (r.castIds===undefined || Array.isArray(r.castIds) && r.castIds.length<=rowLimit && r.castIds.every(id=>str(id,80)) && new Set(r.castIds).size===r.castIds.length))
     && rows(s.cast,(r): r is Cast => rec(r) && str(r.id,80) && str(r.name,80) && str(r.character,80) && str(r.time,5))
 }
 export function snapshotHash(sheet:Sheet, madeAt=new Date().toISOString()){
@@ -53,3 +56,39 @@ export function dateLabel(t:string) {
   return dateOk(t) ? new Intl.DateTimeFormat('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(t+'T00:00:00Z')) : 'Date not set'
 }
 
+
+export function readWorkspace(raw:string|null, legacy:string|null): SavedSheet[] {
+ if(raw!==null) {
+  const parsed:unknown=JSON.parse(raw)
+  if(!Array.isArray(parsed) || parsed.length>sheetLimit || !parsed.every(x=>rec(x) && str(x.id,80) && isSheet(x.sheet) && (x.example===undefined || typeof x.example==='boolean')) || new Set(parsed.map(x=>x.id)).size!==parsed.length) throw new Error('Invalid workspace')
+  return parsed as SavedSheet[]
+ }
+ if(legacy!==null) {
+  const sheet:unknown=JSON.parse(legacy)
+  if(!isSheet(sheet))throw new Error('Invalid older draft')
+  return [{id:'migrated',sheet}]
+ }
+ return [{id:'sample',sheet:sample,example:true}]
+}
+export function saveEntry(items:SavedSheet[],entry:SavedSheet):SavedSheet[] {
+ return items.some(x=>x.id===entry.id) ? items.map(x=>x.id===entry.id?entry:x) : [...items,entry]
+}
+export function sheetsForDay(items:SavedSheet[],day:string):SavedSheet[] {
+ return [...items.filter(x=>x.sheet.date===day)].sort((a,b)=>(a.sheet.call||'99:99').localeCompare(b.sheet.call||'99:99'))
+}
+export const assignedCast = (scene:Scene, cast:Cast[])=>cast.filter(person=>scene.castIds?.includes(person.id))
+export function removeCast(sheet:Sheet,id:string):Sheet {
+ return {...sheet,cast:sheet.cast.filter(c=>c.id!==id),scenes:sheet.scenes.map(s=>({...s,castIds:s.castIds?.filter(x=>x!==id)}))}
+}
+export function localDate(d=new Date()):string {
+ return [String(d.getFullYear()).padStart(4,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+export function daysOfMonth(month:string):{offset:number; days:string[]} {
+ const first=new Date(month+'-01T00:00:00Z')
+ const next=new Date(first);next.setUTCMonth(next.getUTCMonth()+1,0)
+ return {offset:first.getUTCDay(),days:Array.from({length:next.getUTCDate()},(_,i)=>month+'-'+String(i+1).padStart(2,'0'))}
+}
+export function moveMonth(month:string,offset:number):string {
+ const first=new Date(month+'-01T00:00:00Z');first.setUTCMonth(first.getUTCMonth()+offset)
+ return first.toISOString().slice(0,7)
+}
