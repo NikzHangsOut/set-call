@@ -73,6 +73,7 @@ export function readWorkspace(raw:string|null, legacy:string|null): SavedSheet[]
 export function saveEntry(items:SavedSheet[],entry:SavedSheet):SavedSheet[] {
  return items.some(x=>x.id===entry.id) ? items.map(x=>x.id===entry.id?entry:x) : [...items,entry]
 }
+export const removeEntry = (items:SavedSheet[],id:string):SavedSheet[] => items.filter(entry=>entry.id!==id)
 export function sheetsForDay(items:SavedSheet[],day:string):SavedSheet[] {
  return [...items.filter(x=>x.sheet.date===day)].sort((a,b)=>(a.sheet.call||'99:99').localeCompare(b.sheet.call||'99:99'))
 }

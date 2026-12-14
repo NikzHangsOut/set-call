@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { dateLabel, dateOk, daysOfMonth, localDate, moveMonth, sheetLimit, sheetsForDay, type SavedSheet } from './model'
 
-export function Calendar({entries,warning,anchor,onOpen,onCreate}:{entries:SavedSheet[];warning:string;anchor:string;onOpen:(id:string)=>void;onCreate:(day:string)=>void}){
+export function Calendar({entries,warning,notice,anchor,onOpen,onDelete,onCreate}:{entries:SavedSheet[];warning:string;notice:string;anchor:string;onOpen:(id:string,mode?:'read'|'edit')=>void;onDelete:(entry:SavedSheet)=>void;onCreate:(day:string)=>void}){
  const today=localDate()
  const initial=dateOk(anchor)?anchor:entries.some(e=>e.sheet.date===today)?today : entries.find(e=>dateOk(e.sheet.date))?.sheet.date ?? today
  const [day,setDay]=useState(initial)
@@ -16,12 +16,25 @@ export function Calendar({entries,warning,anchor,onOpen,onCreate}:{entries:Saved
   const next=moveMonth(month,n);setMonth(next)
   setDay(next===today.slice(0,7)?today:next+'-01')
  }
- function entryButton(e:SavedSheet){
-  return <li key={e.id}><button className="sheet-entry" onClick={()=>onOpen(e.id)}><span><strong>{e.sheet.label?.trim()||'Untitled call sheet'}</strong><small>{e.sheet.location||'Location not set'}{e.example?' · Fictional sample':''}</small></span><span className="sheet-time">{e.sheet.call||'—'}</span></button></li>
+ function entryButton(entry:SavedSheet){
+  const { id, sheet, example } = entry
+  const name = sheet.label?.trim() || 'Untitled call sheet'
+  return <li key={id} className="calendar-entry">
+   <button className="sheet-entry" onClick={()=>onOpen(id)}>
+    <span><strong>{name}</strong><small>{sheet.location||'Location not set'}{example?' · Fictional sample':''}</small></span>
+    <span className="sheet-time">{sheet.call||'—'}</span>
+   </button>
+   <div className="sheet-actions">
+    <button className="secondary" aria-label={'Edit call sheet: '+name} onClick={()=>onOpen(id,'edit')}>Edit</button>
+    <button className="remove" aria-label={'Delete call sheet: '+name} onClick={()=>onDelete(entry)}>Delete</button>
+   </div>
+  </li>
  }
+
  return <>
-  <div className="editor-intro calendar-intro"><div><p className="eyebrow">Production planner</p><h1>Shoot calendar</h1><p>Pick a day, then open a call sheet. Drafts stay in this browser.</p></div></div>
+  <div className="editor-intro calendar-intro"><div><p className="eyebrow">Production planner</p><h1>Shoot calendar</h1><p>Pick a day to open, edit, or delete a call sheet. Drafts stay in this browser.</p></div></div>
   {warning&&<p className="feedback" role="status">{warning}</p>}
+  <p className="calendar-notice" role="status">{notice}</p>
   <div className="calendar-layout">
    <section aria-label="Calendar month" className="editor-block calendar-panel">
     <div className="section-title calendar-nav"><button className="secondary month-arrow" aria-label="Previous month" onClick={()=>shift(-1)}>‹</button><h2 aria-live="polite">{monthLabel}</h2><button className="secondary month-arrow" aria-label="Next month" onClick={()=>shift(1)}>›</button></div>
