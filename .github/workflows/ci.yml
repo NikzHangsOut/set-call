@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: docker compose up --build -d
+      - name: Container HTTP smoke
+        run: |
+          curl --retry 10 --retry-delay 2 --retry-connrefused --max-time 5 -fsS http://127.0.0.1:8080/ > /tmp/set-call.html
+          grep -q '<title>Set Call' /tmp/set-call.html
+      - if: failure()
+        run: docker compose logs web
+      - if: always()
+        run: docker compose down
