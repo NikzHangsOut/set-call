@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { assignedCast, blank, byTime, dateOk, daysOfMonth, errors, isSheet, moveMonth, readSnapshot, readWorkspace, removeCast, removeEntry, sample, saveEntry, sheetsForDay, snapshotHash } from './model'
+import { assignedCast, blank, byTime, changeEntry, dateOk, daysOfMonth, errors, isSheet, moveMonth, readSnapshot, readWorkspace, removeCast, removeEntry, sample, saveEntry, sheetsForDay, snapshotHash } from './model'
 describe('call sheet rules',()=>{
  test('sorts scenes by time rather than scene number or input order',()=> expect(byTime(sample.scenes).map(x=>x.number)).toEqual(['12','4A']))
  test('supports a cast call before the general call',()=>{expect(byTime(sample.cast)[0].time).toBe('06:40');expect(errors(sample)).toEqual([])})
@@ -19,6 +19,19 @@ describe('calendar and scene assignments',()=>{
   expect(sheetsForDay(next,sample.date).map(x=>x.id)).toEqual(['b','a'])
   expect(next[0].sheet.location).toBe('Stage A')
   expect(next[1].sheet.location).toBe(sample.location)
+ })
+ test('saves a draft without losing a sheet added by another tab',()=>{
+  const before={id:'a',sheet:sample}
+  const other={id:'b',sheet:sample}
+  const after={...before,sheet:{...sample,location:'Stage A'}}
+  expect(changeEntry([before,other],before.id,before,after)).toEqual([after,other])
+ })
+ test('rejects stale edits and deletes instead of replacing changes from another tab',()=>{
+  const before={id:'a',sheet:sample}
+  const current={...before,sheet:{...sample,location:'Stage A'}}
+  expect(()=>changeEntry([current],before.id,before,before)).toThrow('changed in another tab')
+  expect(()=>changeEntry([current],before.id,before,undefined)).toThrow('changed in another tab')
+  expect(()=>changeEntry([],before.id,before,before)).toThrow('deleted in another tab')
  })
  test('deletes only the selected sheet ID, even with the same date and name',()=>{
   const workspace=[{id:'a',sheet:sample},{id:'b',sheet:sample}]

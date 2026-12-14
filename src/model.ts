@@ -74,6 +74,19 @@ export function saveEntry(items:SavedSheet[],entry:SavedSheet):SavedSheet[] {
  return items.some(x=>x.id===entry.id) ? items.map(x=>x.id===entry.id?entry:x) : [...items,entry]
 }
 export const removeEntry = (items:SavedSheet[],id:string):SavedSheet[] => items.filter(entry=>entry.id!==id)
+export class DraftConflict extends Error {}
+export class CalendarFull extends Error {}
+
+// Apply one change against the latest workspace, not the tab's older calendar.
+export function changeEntry(latest:SavedSheet[],id:string,expected:SavedSheet|undefined,replacement:SavedSheet|undefined):SavedSheet[] {
+ const current=latest.find(entry=>entry.id===id)
+ if(JSON.stringify(current)!==JSON.stringify(expected))throw new DraftConflict(
+  current ? 'This sheet changed in another tab.' : 'This sheet was deleted in another tab.'
+ )
+ if(!expected && replacement && latest.length>=sheetLimit)throw new CalendarFull('This browser has reached the sheet limit.')
+ return replacement ? saveEntry(latest,replacement) : removeEntry(latest,id)
+}
+
 export function sheetsForDay(items:SavedSheet[],day:string):SavedSheet[] {
  return [...items.filter(x=>x.sheet.date===day)].sort((a,b)=>(a.sheet.call||'99:99').localeCompare(b.sheet.call||'99:99'))
 }

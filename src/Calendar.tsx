@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { dateLabel, dateOk, daysOfMonth, localDate, moveMonth, sheetLimit, sheetsForDay, type SavedSheet } from './model'
 
-export function Calendar({entries,warning,notice,anchor,onOpen,onDelete,onCreate}:{entries:SavedSheet[];warning:string;notice:string;anchor:string;onOpen:(id:string,mode?:'read'|'edit')=>void;onDelete:(entry:SavedSheet)=>void;onCreate:(day:string)=>void}){
+export function Calendar({entries,warning,notice,anchor,onOpen,onDelete,onCreate,onSample}:{entries:SavedSheet[];warning:string;notice:string;anchor:string;onOpen:(id:string,mode?:'read'|'edit')=>void;onDelete:(entry:SavedSheet)=>void;onCreate:(day:string)=>void;onSample:()=>void}){
  const today=localDate()
  const initial=dateOk(anchor)?anchor:entries.some(e=>e.sheet.date===today)?today : entries.find(e=>dateOk(e.sheet.date))?.sheet.date ?? today
  const [day,setDay]=useState(initial)
@@ -33,6 +33,12 @@ export function Calendar({entries,warning,notice,anchor,onOpen,onDelete,onCreate
 
  return <>
   <div className="editor-intro calendar-intro"><div><p className="eyebrow">Production planner</p><h1>Shoot calendar</h1><p>Pick a day to open, edit, or delete a call sheet. Drafts stay in this browser.</p></div></div>
+  <div className="calendar-quick" aria-label="Quick actions">
+   <button className="primary" disabled={entries.length>=sheetLimit} onClick={()=>onCreate(day)}>+ New call sheet</button>
+   <button className="secondary" onClick={onSample}>View sample call sheet</button>
+  </div>
+  <p className="calendar-quick-date">New sheet date: <strong>{dateLabel(day)}</strong>. Pick a different date below if needed.</p>
+  {entries.length>=sheetLimit&&<p className="hint">This browser has reached the {sheetLimit}-sheet limit.</p>}
   {warning&&<p className="feedback" role="status">{warning}</p>}
   <p className="calendar-notice" role="status">{notice}</p>
   <div className="calendar-layout">
@@ -50,8 +56,7 @@ export function Calendar({entries,warning,notice,anchor,onOpen,onDelete,onCreate
     <h2 id="selected-day">{dateLabel(day)}</h2>
     <ul className="sheet-list">{selected.map(entryButton)}</ul>
     {selected.length===0&&<p className="empty">No call sheets on this day.</p>}
-    <button className="primary" disabled={entries.length>=sheetLimit} onClick={()=>onCreate(day)}>+ New call sheet</button>
-    {entries.length>=sheetLimit&&<p className="hint">This browser has reached the {sheetLimit}-sheet limit.</p>}
+
    </section>
   </div>
   {unscheduled.length>0&&<section className="editor-block"><h2>Drafts without a date</h2><ul className="sheet-list">{unscheduled.map(entryButton)}</ul></section>}

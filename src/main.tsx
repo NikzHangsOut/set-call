@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { assignedCast, blank, byTime, dateLabel, dateOk, errors, readSnapshot, readWorkspace, removeCast, removeEntry, rowLimit, sample, saveEntry, sheetLimit, snapshotHash, storageKey, timeOk, workspaceKey, type Cast, type SavedSheet, type Scene, type Sheet } from './model'
+import { assignedCast, blank, byTime, CalendarFull, changeEntry, dateLabel, dateOk, DraftConflict, errors, readSnapshot, readWorkspace, removeCast, rowLimit, sample, snapshotHash, storageKey, timeOk, workspaceKey, type Cast, type SavedSheet, type Scene, type Sheet } from './model'
 import { Calendar } from './Calendar'
 import './style.css'
 
@@ -37,57 +37,66 @@ function App(){
  const [save,setSave]=useState(init.warning)
  const [message,setMessage]=useState('')
  const [calendarNotice,setCalendarNotice]=useState('')
+ const [conflict,setConflict]=useState(false)
  const [manual,setManual]=useState('')
  const [violations,setViolations]=useState<string[]>([])
- const hasUnsavedEdits=useRef(false)
  const editHeading=useRef<HTMLHeadingElement>(null)
  const shared=hash.startsWith('#sheet=')
  const snap=shared?readSnapshot(hash):null
+ const demo=hash==='#sample'
+ const readOnly=demo||shared
  const active=hash.startsWith('#draft=')?entries.find(e=>encodeURIComponent(e.id)===hash.slice(7)):undefined
  const draft=active?.sheet??blank
  const example=active?.example
- const sheet=snap?.sheet??draft
+ const sheet=demo?sample:snap?.sheet??draft
  useEffect(()=>{const set=()=>{setHash(location.hash);setMode('read');setMessage('');setManual('');setViolations([])};addEventListener('hashchange',set);return ()=>removeEventListener('hashchange',set)},[])
  useEffect(()=>{if(mode==='edit')editHeading.current?.focus()},[mode])
  function navigate(next:string,view:'read'|'edit'='read'){
    setCalendarNotice('')
    if(!next && active && dateOk(active.sheet.date))setCalendarAnchor(active.sheet.date)
+   if(next!==hash && conflict){setConflict(false);setSave('')}
    window.history.pushState(null,'',location.pathname+location.search+next)
    setHash(next);switchMode(view);window.scrollTo(0,0)
  }
- function persist(next:SavedSheet[]){
+ function commitEntry(id:string,expected:SavedSheet|undefined,replacement:SavedSheet|undefined){
+   const latest=readWorkspace(localStorage.getItem(workspaceKey),localStorage.getItem(storageKey))
+   const next=changeEntry(latest,id,expected,replacement)
+   localStorage.setItem(workspaceKey,JSON.stringify(next))
    setEntries(next);setViolations([]);setMessage('');setManual('')
-   try {localStorage.setItem(workspaceKey,JSON.stringify(next));hasUnsavedEdits.current=false;setSave('Saved in this browser')}
-   catch {hasUnsavedEdits.current=true;setSave('Changes aren’t saved. Browser storage is unavailable or full. Keep this tab open and save a PDF copy.')}
+ }
+ function reportWriteError(err:unknown,inCalendar=false){
+   const text=err instanceof DraftConflict
+     ? err.message+' Nothing was overwritten. Reload to see the latest calendar.'
+     : err instanceof CalendarFull ? err.message
+     : 'Changes weren’t saved. Browser storage is unavailable, unreadable, or full.'
+   if(inCalendar)setCalendarNotice(text)
+   else {setSave(text);setConflict(err instanceof DraftConflict)}
  }
  function create(day:string){
-   if(entries.length>=sheetLimit)return
    const id=uid()
-   persist(saveEntry(entries,{id,sheet:{...blank,date:day}}))
-   navigate('#draft='+encodeURIComponent(id),'edit')
+   try {
+     commitEntry(id,undefined,{id,sheet:{...blank,date:day}})
+     setSave('Saved in this browser');setConflict(false)
+     navigate('#draft='+encodeURIComponent(id),'edit')
+   } catch(err){reportWriteError(err,true)}
  }
  function deleteSheet(entry:SavedSheet){
-   if(hasUnsavedEdits.current){
-     setCalendarNotice('Save your pending edits before deleting a call sheet. No sheet was removed.')
-     return
-   }
    const name=entry.sheet.label?.trim()||'Untitled call sheet'
    const day=dateOk(entry.sheet.date)?' ('+dateLabel(entry.sheet.date)+')':''
    if(!window.confirm(`Delete “${name}”${day} from this browser? This can’t be undone. Shared snapshots and PDFs are not affected.`))return
    try {
-     const current=readWorkspace(localStorage.getItem(workspaceKey),localStorage.getItem(storageKey))
-     const next=removeEntry(current,entry.id)
-     localStorage.setItem(workspaceKey,JSON.stringify(next))
-     setEntries(next)
-     setSave('')
+     commitEntry(entry.id,entry,undefined)
+     setSave('');setConflict(false)
      setCalendarNotice(`Deleted “${name}” from this browser.`)
-     requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#selected-day + .sheet-list button, .day-panel > .primary')?.focus())
-   } catch {
-     setCalendarNotice('Couldn’t delete the sheet. Browser storage is unavailable or unreadable. The sheet was not removed.')
-   }
+     requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#selected-day + .sheet-list button, .calendar-quick .primary')?.focus())
+   } catch(err){reportWriteError(err,true)}
  }
  function update(next:Sheet){
-   if(active)persist(saveEntry(entries,{id:active.id,sheet:next}))
+   if(!active)return
+   try {
+     commitEntry(active.id,active,{id:active.id,sheet:next})
+     setSave('Saved in this browser');setConflict(false)
+   } catch(err){reportWriteError(err)}
  }
  function edit(k:'date'|'location'|'call'|'label',value:string){update({...draft,[k]:value})}
  function editScene(id:string,patch:Partial<Scene>){update({...draft,scenes:draft.scenes.map(r=>r.id===id?{...r,...patch}:r)})}
@@ -114,27 +123,28 @@ function App(){
  return <div className="layout">
   <a className="skip" href="#main" onClick={event=>{event.preventDefault();document.getElementById('main')?.focus()}}>Skip to call sheet</a>
   <header className="bar"><div className="brand"><img src="./slate.svg" width="40" height="40" alt=""/><div><strong>Set Call</strong><span>Film call sheet</span></div></div>
-   {!shared&&<nav className="mode" aria-label="View"><button aria-current={!active?'page':undefined} onClick={()=>navigate('')}>Calendar</button>{active&&<><button aria-current={mode==='read'?'page':undefined} onClick={()=>switchMode('read')}>Call sheet</button><button aria-current={mode==='edit'?'page':undefined} onClick={()=>switchMode('edit')}>Edit</button></>}</nav>}
-   {shared&&<a className="textlink" href={location.pathname+location.search}>Open calendar</a>}
+   {!readOnly&&<nav className="mode" aria-label="View"><button aria-current={!active?'page':undefined} onClick={()=>navigate('')}>Calendar</button>{active&&<><button aria-current={mode==='read'?'page':undefined} onClick={()=>switchMode('read')}>Call sheet</button><button aria-current={mode==='edit'?'page':undefined} onClick={()=>switchMode('edit')}>Edit</button></>}</nav>}
+   {readOnly&&<a className="textlink" href={location.pathname+location.search}>Open calendar</a>}
   </header>
   <main id="main" tabIndex={-1}>
-  {!shared&&!active ? <Calendar entries={entries} anchor={calendarAnchor} warning={save==='Saved in this browser'?'':save} notice={calendarNotice} onOpen={(id,view)=>navigate('#draft='+encodeURIComponent(id),view)} onDelete={deleteSheet} onCreate={create}/> :
+  {!readOnly&&!active ? <Calendar entries={entries} anchor={calendarAnchor} warning={save==='Saved in this browser'?'':save} notice={calendarNotice} onOpen={(id,view)=>navigate('#draft='+encodeURIComponent(id),view)} onDelete={deleteSheet} onCreate={create} onSample={()=>navigate('#sample')}/> :
   shared&&!snap ? <section className="invalid"><h1>Snapshot can’t be opened</h1><p>The link is incomplete or not supported. Ask the sender for a fresh copy.</p><a className="textlink" href={location.pathname+location.search}>Open Set Call</a></section> : <>
-   {mode==='read' ? <>
+   {readOnly||mode==='read' ? <>
     <div className="status-line">
-     {shared&&snap ? <><span className="pill">Read-only snapshot</span><span>Copied {new Date(snap.madeAt).toLocaleString('en-IN')} · Check with the sender for updates.</span></> : <><span className="pill">{example?sampleLabel:'Local draft'}</span><span>{save || (example?'Try this example, or edit it for your shoot.':'Drafts stay in this browser.')}</span></>}
+     {demo ? <><span className="pill">Fictional sample</span><span>A read-only example. Open the calendar to plan your own shoot.</span></> : shared&&snap ? <><span className="pill">Read-only snapshot</span><span>Copied {new Date(snap.madeAt).toLocaleString('en-IN')} · Check with the sender for updates.</span></> : <><span className="pill">{example?sampleLabel:'Local draft'}</span><span>{save || (example?'Try this example, or edit it for your shoot.':'Drafts stay in this browser.')}</span></>}
     </div>
     <Reader sheet={sheet}/>
     <div className="actions">
-     {!shared&&<button className="primary" onClick={copy}>Copy snapshot link</button>}
+     {!readOnly&&<button className="primary" onClick={copy}>Copy snapshot link</button>}
      <button className="secondary" onClick={print}>Print / Save PDF</button>
     </div>
-    {!shared&&<p className="hint">A snapshot is a copy. Anyone with its link can read it; edits don’t update it.</p>}
+    {!readOnly&&<p className="hint">A snapshot is a copy. Anyone with its link can read it; edits don’t update it.</p>}
     <p className="feedback" role="status">{message}</p>
     {manual&&<label className="manual">Snapshot link<input readOnly value={manual} onFocus={e=>e.target.select()}/></label>}
-    {violations.length>0&&<section id="sheet-errors" tabIndex={-1} role="alert" className="errors"><strong>Finish the sheet first</strong><ul>{violations.map(m=><li key={m}>{m}</li>)}</ul>{!shared&&<button className="secondary" onClick={()=>switchMode('edit')}>Go to editor</button>}</section>}
+    {violations.length>0&&<section id="sheet-errors" tabIndex={-1} role="alert" className="errors"><strong>Finish the sheet first</strong><ul>{violations.map(m=><li key={m}>{m}</li>)}</ul>{!readOnly&&<button className="secondary" onClick={()=>switchMode('edit')}>Go to editor</button>}</section>}
    </>:<>
     <div className="editor-intro"><div><p className="eyebrow">Shoot planner</p><h1 ref={editHeading} tabIndex={-1}>Edit call sheet</h1><p role="status">{save || 'Changes save to this browser.'}</p></div><button className="primary" onClick={()=>switchMode('read')}>Preview sheet</button></div>
+    {conflict&&<p className="hint"><button className="secondary" onClick={()=>location.reload()}>Reload latest</button></p>}
     <section className="editor-block"><h2>Shoot day</h2><div className="fields day">
      <Field label="Sheet name" placeholder="e.g. Main unit" limit={70} value={draft.label??''} onChange={v=>edit('label',v)}/><Field label="Shoot date" type="date" value={draft.date} onChange={v=>edit('date',v)}/><Field label="Location" placeholder="Studio or meeting point" limit={160} value={draft.location} onChange={v=>edit('location',v)}/><Field label="General call" type="time" value={draft.call} onChange={v=>edit('call',v)}/>
     </div></section>
