@@ -160,3 +160,7 @@ legend{font-size:12px;color:var(--muted);padding-right:8px}
 .sheet-actions button{min-height:44px;padding:7px 13px;font-size:13px}
 .calendar-notice{font-size:14px;color:var(--ink)}
 .calendar-notice:empty{margin:0}
+
+.calendar-quick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.calendar-quick button{min-height:44px}
+.calendar-quick-date{color:var(--muted);font-size:13px;margin:0 0 16px;line-height:1.5}

@@ -107,7 +107,7 @@
         <mxCell id="checks-title" value="Verify tests + build" style="text;html=1;align=center;verticalAlign=top;spacing=0;fontFamily=Helvetica;fontSize=16;fontColor=#13233A;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="482" y="439" width="312" height="23" />
         </mxCell>
-        <mxCell id="checks-ln0" value="14 Vitest checks" style="text;html=1;align=center;verticalAlign=top;spacing=0;fontFamily=Helvetica;fontSize=12;fontColor=#465A72;fontStyle=0;" vertex="1" parent="1">
+        <mxCell id="checks-ln0" value="Vitest regression tests" style="text;html=1;align=center;verticalAlign=top;spacing=0;fontFamily=Helvetica;fontSize=12;fontColor=#465A72;fontStyle=0;" vertex="1" parent="1">
           <mxGeometry as="geometry" x="482" y="461" width="312" height="19" />
         </mxCell>
         <mxCell id="checks-ln1" value="Sort, validate, calendar and snapshots" style="text;html=1;align=center;verticalAlign=top;spacing=0;fontFamily=Helvetica;fontSize=12;fontColor=#465A72;fontStyle=0;" vertex="1" parent="1">
