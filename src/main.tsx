@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { assignedCast, blank, byTime, dateLabel, dateOk, errors, readSnapshot, readWorkspace, removeCast, rowLimit, sample, saveEntry, sheetLimit, snapshotHash, storageKey, timeOk, workspaceKey, type Cast, type SavedSheet, type Scene, type Sheet } from './model'
+import { assignedCast, blank, byTime, dateLabel, dateOk, errors, readSnapshot, readWorkspace, removeCast, removeEntry, rowLimit, sample, saveEntry, sheetLimit, snapshotHash, storageKey, timeOk, workspaceKey, type Cast, type SavedSheet, type Scene, type Sheet } from './model'
 import { Calendar } from './Calendar'
 import './style.css'
 
@@ -36,8 +36,10 @@ function App(){
  const [calendarAnchor,setCalendarAnchor]=useState('')
  const [save,setSave]=useState(init.warning)
  const [message,setMessage]=useState('')
+ const [calendarNotice,setCalendarNotice]=useState('')
  const [manual,setManual]=useState('')
  const [violations,setViolations]=useState<string[]>([])
+ const hasUnsavedEdits=useRef(false)
  const editHeading=useRef<HTMLHeadingElement>(null)
  const shared=hash.startsWith('#sheet=')
  const snap=shared?readSnapshot(hash):null
@@ -48,20 +50,41 @@ function App(){
  useEffect(()=>{const set=()=>{setHash(location.hash);setMode('read');setMessage('');setManual('');setViolations([])};addEventListener('hashchange',set);return ()=>removeEventListener('hashchange',set)},[])
  useEffect(()=>{if(mode==='edit')editHeading.current?.focus()},[mode])
  function navigate(next:string,view:'read'|'edit'='read'){
+   setCalendarNotice('')
    if(!next && active && dateOk(active.sheet.date))setCalendarAnchor(active.sheet.date)
    window.history.pushState(null,'',location.pathname+location.search+next)
    setHash(next);switchMode(view);window.scrollTo(0,0)
  }
  function persist(next:SavedSheet[]){
    setEntries(next);setViolations([]);setMessage('');setManual('')
-   try {localStorage.setItem(workspaceKey,JSON.stringify(next));setSave('Saved in this browser')}
-   catch {setSave('Changes aren’t saved. Browser storage is unavailable or full. Keep this tab open and save a PDF copy.')}
+   try {localStorage.setItem(workspaceKey,JSON.stringify(next));hasUnsavedEdits.current=false;setSave('Saved in this browser')}
+   catch {hasUnsavedEdits.current=true;setSave('Changes aren’t saved. Browser storage is unavailable or full. Keep this tab open and save a PDF copy.')}
  }
  function create(day:string){
    if(entries.length>=sheetLimit)return
    const id=uid()
    persist(saveEntry(entries,{id,sheet:{...blank,date:day}}))
    navigate('#draft='+encodeURIComponent(id),'edit')
+ }
+ function deleteSheet(entry:SavedSheet){
+   if(hasUnsavedEdits.current){
+     setCalendarNotice('Save your pending edits before deleting a call sheet. No sheet was removed.')
+     return
+   }
+   const name=entry.sheet.label?.trim()||'Untitled call sheet'
+   const day=dateOk(entry.sheet.date)?' ('+dateLabel(entry.sheet.date)+')':''
+   if(!window.confirm(`Delete “${name}”${day} from this browser? This can’t be undone. Shared snapshots and PDFs are not affected.`))return
+   try {
+     const current=readWorkspace(localStorage.getItem(workspaceKey),localStorage.getItem(storageKey))
+     const next=removeEntry(current,entry.id)
+     localStorage.setItem(workspaceKey,JSON.stringify(next))
+     setEntries(next)
+     setSave('')
+     setCalendarNotice(`Deleted “${name}” from this browser.`)
+     requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#selected-day + .sheet-list button, .day-panel > .primary')?.focus())
+   } catch {
+     setCalendarNotice('Couldn’t delete the sheet. Browser storage is unavailable or unreadable. The sheet was not removed.')
+   }
  }
  function update(next:Sheet){
    if(active)persist(saveEntry(entries,{id:active.id,sheet:next}))
@@ -95,7 +118,7 @@ function App(){
    {shared&&<a className="textlink" href={location.pathname+location.search}>Open calendar</a>}
   </header>
   <main id="main" tabIndex={-1}>
-  {!shared&&!active ? <Calendar entries={entries} anchor={calendarAnchor} warning={save==='Saved in this browser'?'':save} onOpen={id=>navigate('#draft='+encodeURIComponent(id))} onCreate={create}/> :
+  {!shared&&!active ? <Calendar entries={entries} anchor={calendarAnchor} warning={save==='Saved in this browser'?'':save} notice={calendarNotice} onOpen={(id,view)=>navigate('#draft='+encodeURIComponent(id),view)} onDelete={deleteSheet} onCreate={create}/> :
   shared&&!snap ? <section className="invalid"><h1>Snapshot can’t be opened</h1><p>The link is incomplete or not supported. Ask the sender for a fresh copy.</p><a className="textlink" href={location.pathname+location.search}>Open Set Call</a></section> : <>
    {mode==='read' ? <>
     <div className="status-line">

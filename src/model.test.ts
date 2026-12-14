@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { assignedCast, blank, byTime, dateOk, daysOfMonth, errors, isSheet, moveMonth, readSnapshot, readWorkspace, removeCast, sample, saveEntry, sheetsForDay, snapshotHash } from './model'
+import { assignedCast, blank, byTime, dateOk, daysOfMonth, errors, isSheet, moveMonth, readSnapshot, readWorkspace, removeCast, removeEntry, sample, saveEntry, sheetsForDay, snapshotHash } from './model'
 describe('call sheet rules',()=>{
  test('sorts scenes by time rather than scene number or input order',()=> expect(byTime(sample.scenes).map(x=>x.number)).toEqual(['12','4A']))
  test('supports a cast call before the general call',()=>{expect(byTime(sample.cast)[0].time).toBe('06:40');expect(errors(sample)).toEqual([])})
@@ -19,6 +19,16 @@ describe('calendar and scene assignments',()=>{
   expect(sheetsForDay(next,sample.date).map(x=>x.id)).toEqual(['b','a'])
   expect(next[0].sheet.location).toBe('Stage A')
   expect(next[1].sheet.location).toBe(sample.location)
+ })
+ test('deletes only the selected sheet ID, even with the same date and name',()=>{
+  const workspace=[{id:'a',sheet:sample},{id:'b',sheet:sample}]
+  expect(removeEntry(workspace,'a')).toEqual([workspace[1]])
+  expect(workspace).toHaveLength(2)
+  expect(removeEntry(workspace,'missing')).toEqual(workspace)
+ })
+ test('a deleted last sheet stays deleted even if an old draft exists',()=>{
+  const next=removeEntry([{id:'migrated',sheet:sample}],'migrated')
+  expect(readWorkspace(JSON.stringify(next),JSON.stringify(sample))).toEqual([])
  })
  test('does not put everyone in every scene',()=>{
   expect(assignedCast(sample.scenes[0],sample.cast).map(x=>x.id)).toEqual(['cast-a'])
