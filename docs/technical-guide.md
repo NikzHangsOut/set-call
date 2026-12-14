@@ -13,9 +13,13 @@
 | CI and hosting | `.github/workflows/ci.yml`, `vercel.json` |
 
 ![System architecture](draw.io/Set_Call_Architecture.png)
-These diagrams show the original single-sheet data flow. The calendar now acts as the sheet picker above the same editor/reader flow.
+The calendar groups saved sheets by shoot date. Each sheet keeps its own roster and scenes; preview, sharing and printing use only the selected sheet.
 
-[Editable architecture](draw.io/Set_Call_Architecture.drawio) · [Editable user journey](draw.io/Set_Call_User_Journey.drawio) · [Editable release flow](draw.io/Set_Call_Test_and_Release.drawio)
+| Diagram | Preview | Editable source |
+| --- | --- | --- |
+| System architecture | [PNG](draw.io/Set_Call_Architecture.png) | [Draw.io](draw.io/Set_Call_Architecture.drawio) |
+| User journey | [PNG](draw.io/Set_Call_User_Journey.png) | [Draw.io](draw.io/Set_Call_User_Journey.drawio) |
+| Tests and release | [PNG](draw.io/Set_Call_Test_and_Release.png) | [Draw.io](draw.io/Set_Call_Test_and_Release.drawio) |
 
 ## State and data
 
