@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { blank, byTime, dateOk, errors, isSheet, readSnapshot, sample, snapshotHash } from './model'
+import { assignedCast, blank, byTime, dateOk, daysOfMonth, errors, isSheet, moveMonth, readSnapshot, readWorkspace, removeCast, sample, saveEntry, sheetsForDay, snapshotHash } from './model'
 describe('call sheet rules',()=>{
  test('sorts scenes by time rather than scene number or input order',()=> expect(byTime(sample.scenes).map(x=>x.number)).toEqual(['12','4A']))
  test('supports a cast call before the general call',()=>{expect(byTime(sample.cast)[0].time).toBe('06:40');expect(errors(sample)).toEqual([])})
@@ -8,4 +8,38 @@ describe('call sheet rules',()=>{
  test('rejects invalid saves and duplicated row ids',()=>{expect(isSheet({location:'Stage B'})).toBe(false);expect(isSheet({...sample,cast:[sample.cast[0],sample.cast[0]]})).toBe(false)})
  test('preserves unicode text in a snapshot',()=>{const sheet={...sample,location:'കൊച്ചി · Stage B 🌴'};expect(readSnapshot(snapshotHash(sheet))?.sheet).toEqual(sheet)})
  test('rejects malformed, unsupported and incomplete snapshots',()=>{expect(readSnapshot('#sheet=!!!')).toBeNull();expect(readSnapshot('#sheet='+btoa('{"v":2}'))).toBeNull();expect(readSnapshot(snapshotHash(blank))).toBeNull()})
+})
+
+describe('calendar and scene assignments',()=>{
+ test('migrates the previous single-sheet draft without changing it',()=>expect(readWorkspace(null,JSON.stringify(sample))).toEqual([{id:'migrated',sheet:sample}]))
+ test('keeps two sheets on the same day and saves edits by sheet ID',()=>{
+  const a={id:'a',sheet:{...sample,label:'A',call:'08:00'}}
+  const b={id:'b',sheet:{...sample,label:'B',call:'07:00'}}
+  const next=saveEntry(saveEntry([a],b),{...a,sheet:{...a.sheet,location:'Stage A'}})
+  expect(sheetsForDay(next,sample.date).map(x=>x.id)).toEqual(['b','a'])
+  expect(next[0].sheet.location).toBe('Stage A')
+  expect(next[1].sheet.location).toBe(sample.location)
+ })
+ test('does not put everyone in every scene',()=>{
+  expect(assignedCast(sample.scenes[0],sample.cast).map(x=>x.id)).toEqual(['cast-a'])
+  expect(assignedCast(sample.scenes[1],sample.cast)).toHaveLength(2)
+  expect(assignedCast({...sample.scenes[0],castIds:['missing']},sample.cast)).toEqual([])
+ })
+ test('removing a cast entry clears its scene assignments',()=>{
+  const sheet=removeCast(sample,'cast-a')
+  expect(sheet.scenes[0].castIds).toEqual([])
+  expect(sheet.scenes[1].castIds).toEqual(['cast-b'])
+  expect(sheet.cast.map(x=>x.id)).toEqual(['cast-b'])
+ })
+ test('keeps per-scene locations and assignments in snapshots',()=>expect(readSnapshot(snapshotHash(sample))?.sheet).toEqual(sample))
+ test('can still read single-day links without scene assignment data',()=>{
+  const legacy={...sample,scenes:sample.scenes.map(({id,number,description,time})=>({id,number,description,time}))}
+  expect(readSnapshot(snapshotHash(legacy))?.sheet).toEqual(legacy)
+ })
+ test('handles leap days, month rollover and corrupt local data',()=>{
+  expect(daysOfMonth('2028-02').days.at(-1)).toBe('2028-02-29')
+  expect(moveMonth('2026-12',1)).toBe('2027-01')
+  expect(()=>readWorkspace('[]',JSON.stringify(sample))).not.toThrow()
+  expect(()=>readWorkspace('[{"id":"bad","sheet":null}]',null)).toThrow()
+ })
 })

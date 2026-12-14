@@ -4,6 +4,7 @@
 
 | Area | File |
 | --- | --- |
+| Calendar and sheet picker | `src/Calendar.tsx` |
 | Editor, reader, autosave, sharing, and print actions | `src/main.tsx` |
 | Types, time ordering, validation and snapshot encoding | `src/model.ts` |
 | Unit tests for the model | `src/model.test.ts` |
@@ -12,15 +13,17 @@
 | CI and hosting | `.github/workflows/ci.yml`, `vercel.json` |
 
 ![System architecture](draw.io/Set_Call_Architecture.png)
+These diagrams show the original single-sheet data flow. The calendar now acts as the sheet picker above the same editor/reader flow.
+
 [Editable architecture](draw.io/Set_Call_Architecture.drawio) · [Editable user journey](draw.io/Set_Call_User_Journey.drawio) · [Editable release flow](draw.io/Set_Call_Test_and_Release.drawio)
 
 ## State and data
 
-The client keeps one typed draft: `date` (YYYY-MM-DD), `location`, `call` (HH:mm), and arrays of cast and scene rows with stable IDs. Both lists sort a copy for display; equal times keep insertion order. Empty time inputs display at the end. A cast call before crew call is valid. Overnight schedules are not modeled.
+The client keeps a browser workspace with independently keyed sheets. A sheet has an optional display name plus `date` (YYYY-MM-DD), `location`, `call` (HH:mm), and arrays of cast and scene rows with stable IDs. Scenes optionally override the shoot location and reference the cast roster by ID. Removing a cast row clears its scene references. Both lists sort a copy for display; equal times keep insertion order. Empty time inputs display at the end. A cast call before crew call is valid. Overnight schedules are not modeled.
 
-Drafts save under `set-call:v1` in localStorage. The editor accepts incomplete fields to let people work incrementally. Output actions require a valid date, location, general call and complete entered rows. Startup checks the saved structure at runtime. Browser data is scoped to origin, so localhost and production are separate.
+The workspace saves under `set-call:workspace:v2` in localStorage. If that key is absent, the previous `set-call:v1` draft is loaded as a single calendar entry; the original is not deleted. The workspace key permits up to 180 sheets, subject to browser quota. The editor accepts incomplete fields to let people work incrementally. Output actions require a valid date, location, general call and complete entered rows. Startup checks the saved structure at runtime. Browser data is scoped to origin, so localhost and production are separate. There is no server-side calendar sync.
 
-A snapshot is versioned JSON encoded as URL-safe Base64 after `#sheet=`. It contains a creation timestamp and the sheet. The receiver validates it before use. Limits protect against overly long URLs and malformed data. The fragment is not part of the page request, but it is neither secret nor revocable. Snapshot mode never overwrites the local draft. The print button calls the browser’s print dialog; the matching print stylesheet hides controls and keeps the sheet readable.
+A snapshot is versioned JSON encoded as URL-safe Base64 after `#sheet=`. It contains a creation timestamp and the sheet. The receiver validates it before use. Snapshot data now includes optional scene locations and cast IDs; links shared by the earlier app still open. Limits protect against overly long URLs and malformed data. The fragment is not part of the page request, but it is neither secret nor revocable. Snapshot mode never overwrites the local draft. The print button calls the browser’s print dialog; the matching print stylesheet hides controls and keeps the sheet readable.
 
 ## Build and release
 
