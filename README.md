@@ -1,4 +1,4 @@
-# Set Call
+# Set Call 
 
 A phone-first call sheet for a film shoot. [Open the live app](https://set-call-nu.vercel.app/). See where to go, the general crew call, individual cast calls, and the scene schedule without signing in.
 
@@ -41,4 +41,4 @@ npm run dev
 
 One shoot day per sheet; multiple sheets in a browser-local calendar; per-scene location and cast; separate editing and phone views; time-sorted cast and scenes; snapshot link; browser print/PDF. No accounts, database, live revisions, or AI scene importer. A useful next step would be talking with a coordinator about how updated call sheets are distributed before adding live revision history.
 
-Built with AI assistance from Alice (ChatGPT) for planning, implementation, tests, and documentation. Set Call itself does not call an AI service.
+Built with AI assistance from  (ChatGPT) for planning, implementation, tests, and documentation. Set Call itself does not call an AI service.
