@@ -20,7 +20,8 @@ jobs:
       - run: docker compose up --build -d
       - name: Container HTTP smoke
         run: |
-          curl --retry 10 --retry-delay 2 --retry-connrefused --max-time 5 -fsS http://127.0.0.1:8080/ > /tmp/set-call.html
+          # Docker reports a started container before nginx is ready to accept HTTP.
+          curl --retry 10 --retry-delay 2 --retry-all-errors --retry-max-time 35 --max-time 5 -fsS --output /tmp/set-call.html http://127.0.0.1:8080/
           grep -q '<title>Set Call' /tmp/set-call.html
       - if: failure()
         run: docker compose logs web
